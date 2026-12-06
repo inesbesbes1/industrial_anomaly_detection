@@ -53,6 +53,7 @@ def fake_predict(img_rgb: np.ndarray, cat: str, simulate_defect: bool = True) ->
 # --- BARRE LATÉRALE ---
 st.sidebar.title("🏭 DefectLens")
 st.sidebar.caption("Système Industriel d'Inspection en Temps Réel")
+st.sidebar.warning("Les références normatives sont internes et doivent être vérifiées sur les textes officiels.")
 
 category = st.sidebar.selectbox("Ligne de fabrication", ["bottle", "cable", "leather", "transistor"])
 use_fake = False
@@ -212,7 +213,7 @@ with tab_inspect:
         # --- EXPORT DU RAPPORT PDF ---
         st.divider()
         pdf_name = f"inspection_{category}_{payload['anomaly_score']}.pdf"
-        if st.button("📄 Générer la Fiche Officielle d'Inspection (PDF)"):
+        if st.button("📄 Générer la Fiche d'Inspection (PDF)"):
             with st.spinner("Création du document PDF..."):
                 pdf_path = generate_inspection_pdf(payload, report_text, overlay_with_contours, original_img_rgb=img_np, output_path=pdf_name)
                 with open(pdf_path, "rb") as f:

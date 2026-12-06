@@ -1,4 +1,6 @@
-# Base de Connaissances Normative — Sentinex Vision QC
+# Base de Connaissances Normative
+
+> **DISCLAIMER / SOURCE** : base de connaissances **interne** (résumé). Les normes citées (ISO/EN/IPC/UL/VDA/JEDEC…) et **tous les chiffres** sont à **vérifier** contre le **texte officiel** + **édition** en vigueur. **Pas une source juridique**, pas un avis qualité certifié. Validation humaine qualité requise. — Sentinex Vision QC
 
 ## CATÉGORIE : BOTTLE (Verre & Emballage)
 
@@ -61,3 +63,27 @@
 
 ### Norme JEDEC JESD22 — Tests de Fiabilité Composants
 - Composant endommagé visuellement : Isoler et ne pas soumettre aux tests électriques (risque ESD).
+
+---
+
+## Canaux officiels pour vérification
+
+Les références ci-dessous sont des canaux d'origine, **pas une vérification du texte ni de l'édition applicable** dans ce projet.
+
+| Référence du projet | Organisme émetteur | Canal officiel indicatif | Point à vérifier |
+|---|---|---|---|
+| ISO 9001:2015 | ISO | https://www.iso.org/ | Édition, statut, périmètre, exigences contractuelles |
+| EN ISO 7458 | ISO / CEN | https://www.iso.org/ ; organisme national AFNOR/DIN/BSI | Édition exacte, statut de norme nationale, méthode d'essai |
+| IPC-A-620E | IPC | https://www.ipc.org/ | Révision courante, classe de produit applicable, droits/licence |
+| UL 758 | UL | https://www.ul.com/ ou https://www.shopulstandards.com/ | Édition, amendements, catégorie et épaisseur applicable |
+| EN ISO 17235 | ISO / CEN | https://www.iso.org/ ; organisme national AFNOR/DIN/BSI | Édition exacte, méthode et application du test |
+| VDA 6.1 | VDA | https://www.vda.de/ | Édition, protocole qualité et tolérances contractuelles |
+| IPC-A-610H | IPC | https://www.ipc.org/ | Révision courante, classe de produit applicable, droits/licence |
+| JEDEC JESD22 | JEDEC | https://www.jedec.org/ | Procédure exacte, conditions de test, composants concernés |
+
+### Règles d'usage dans l'application
+- Le fichier ci-dessus est une base **interne écrite à la main** ; il n'est ni le texte officiel, ni une source juridique.
+- Vérifier sur le canal officiel le numéro, l'édition, la date, les amendements et le périmètre avant toute décision qualité.
+- Toute tolérance numérique ou toute action de rebut doit être validée par le responsable qualité et, si nécessaire, par un conseil juridique.
+- Une norme harmonisée européenne peut avoir des implications juridiques spécifiques : consulter EUR-Lex, le Journal Officiel et un organisme habilité.
+- Les normes peuvent être payantes ou protégées par le droit d'auteur ; utiliser uniquement des copies licenciées.

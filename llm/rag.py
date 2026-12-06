@@ -19,7 +19,7 @@ def _load_sections(path: Path = KB_PATH) -> list[dict]:
     if not path.exists():
         return []
 
-    text = path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8", errors="replace")
     sections = []
     current_category = ""
     current_title = ""
@@ -57,7 +57,8 @@ def _load_sections(path: Path = KB_PATH) -> list[dict]:
             "content": "\n".join(current_lines).strip()
         })
 
-    return [s for s in sections if s["content"]]
+    # retire sections vides ET la section parasite '' avant le 1er '## CATÉGORIE :'
+    return [s for s in sections if s["content"] and s["category"]]
 
 
 def _score_section(section: dict, category: str, defect_keywords: list[str]) -> float:
@@ -115,9 +116,15 @@ def retrieve_norm_context(
     }
     defect_keywords += category_keywords.get(category, [])
 
-    # Score et tri des sections
+    # FILTRE CATÉGORIE STRICT : ne jamais mélanger bottle/cable/leather/transistor.
+    # On cherche d'abord dans la catégorie demandée ; fallback sur tout si inconnue.
+    cat = (category or "").lower()
+    cat_sections = [s for s in sections if s["category"] == cat]
+    pool = cat_sections if cat_sections else sections
+
+    # Score et tri des sections (dans la catégorie)
     scored = sorted(
-        sections,
+        pool,
         key=lambda s: _score_section(s, category, defect_keywords),
         reverse=True
     )

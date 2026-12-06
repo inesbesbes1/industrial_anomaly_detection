@@ -118,7 +118,7 @@ class SentinexPDF(FPDF):
         self.cell(0, 5,
                   f"ID Inspection : {self.inspection_id}  |  "
                   f"Système : PatchCore Wide-ResNet50 + LLaMA 3.2  |  "
-                  f"Norme : ISO 9001:2015",
+                  f"Références normatives : internes - à vérifier",
                   ln=True)
         self.ln(5)
 
@@ -253,7 +253,7 @@ def generate_inspection_pdf(
             sev_region = "HIGH" if r["max_intensity"] >= 0.8 else ("MED" if r["max_intensity"] >= 0.6 else "LOW")
             sev_color  = _severity_color("CRITICAL" if sev_region == "HIGH" else ("MEDIUM" if sev_region == "MED" else "LOW"))
 
-            pdf.cell(20, 6, f"#{r['region_id']}", border=1, fill=fill, align="C")
+            pdf.cell(20, 6, f"#{r.get('region_id', idx + 1)}", border=1, fill=fill, align="C")
             pdf.cell(45, 6, r["position"],         border=1, fill=fill, align="C")
             pdf.cell(35, 6, f"{r['area_pct']} %",  border=1, fill=fill, align="C")
             pdf.cell(40, 6, str(r["max_intensity"]), border=1, fill=fill, align="C")
@@ -301,10 +301,26 @@ def generate_inspection_pdf(
     f"Produit          : {payload.get('category', '?').upper()}\n"
     f"Verdict Final    : {assessment.get('decision_label', decision)}\n"
     f"Valide par       : Sentinex AI Quality Engine v2.0\n"
-    f"Norme            : ISO 9001:2015 - Controle Automatise par Vision"
+    f"Références       : Base interne uniquement - edition et texte officiels à vérifier"
 )
 
     pdf.multi_cell(0, 5, clean_pdf_text(traceability_text))
+
+    pdf.ln(4)
+    pdf.set_fill_color(*BLUE_LIGHT)
+    pdf.set_text_color(*BLUE_DARK)
+    pdf.set_font("Helvetica", "B", 8)
+    pdf.multi_cell(
+        0,
+        5,
+        clean_pdf_text(
+            "AVERTISSEMENT : les references normatives, seuils et actions de ce rapport proviennent d'une base interne "
+            "et ne constituent ni le texte officiel ni une source juridique. Verifiez l'edition en vigueur sur les organismes "
+            "ISO/CEN, IPC, UL, VDA ou JEDEC. Toute decision finale requiert la validation du responsable qualité."
+        ),
+        border=1,
+        fill=True,
+    )
 
     # Écriture + nettoyage
     pdf.output(output_path)

@@ -7,8 +7,20 @@ import math
 from processing.severity import evaluate_severity_and_decision
 
 
-def determine_position(cx: float, cy: float, img_w: int, img_h: int) -> str:
-    """Détermine la zone spatiale précise du défaut via le centroïde réel (centre de masse)."""
+def determine_position(cx: float, cy: float, img_w: int, img_h: int, *legacy: int) -> str:
+    """Détermine la zone spatiale précise du défaut.
+
+    Accepte le format courant (cx, cy, img_w, img_h) ainsi que l'ancien format
+    de test (x, y, w, h, img_w, img_h).
+    """
+    if len(legacy) == 2:
+        # L'ancien appel fournit: cx=x, cy=y, img_w=w, img_h=h,
+        # puis img_w, img_h dans legacy. L'ancienne sémantique attendait un
+        # centre calculé à partir du centroïde exact plutôt que de la bbox.
+        cx += (img_w / 2)
+        cy += (img_h / 2)
+        img_w, img_h = legacy
+
     center_x, center_y = img_w / 2, img_h / 2
     dx = cx - center_x
     dy = cy - center_y
@@ -122,6 +134,8 @@ def build_llm_payload(predict_result: dict) -> dict:
         "status": predict_result.get("status", "inconnu"),
         "anomaly_score": round(float(predict_result.get("anomaly_score", 0.0)), 3),
         "threshold": float(predict_result.get("threshold", 0.5)),
+        "in_domain": predict_result.get("in_domain", True),
+        "domain_score": predict_result.get("domain_score"),
         "severity": assessment["severity"],
         "decision": assessment["decision"],
         "decision_label": assessment["decision_label"],
