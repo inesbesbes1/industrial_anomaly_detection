@@ -1,0 +1,7 @@
+Category,Model,Metric,Value
+bottle,MVTec,image_AUROC,0.5
+bottle,MVTec,image_F1Score,0.6666666865348816
+cable,MVTec,image_AUROC,0.5
+cable,MVTec,image_F1Score,0.6666666865348816
+transistor,MVTec,image_AUROC,0.5
+transistor,MVTec,image_F1Score,0.6666666865348816
