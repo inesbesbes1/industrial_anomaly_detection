@@ -34,7 +34,8 @@ model:
 #   in_domain    = domain_score <= seuil
 # Calibré sur results/<cat>/domain_stats.csv (images de test MVTec vs photos externes).
 domain_check:
-  threshold: 1.0                 # = la moitié de l'image dépasse le seuil d'anomalie
+  threshold: 1.0      
+  external_threshold: 1.0           # = la moitié de l'image dépasse le seuil d'anomalie
   # transistor : le défaut « misplaced » (transistor absent/déplacé) couvre jusqu'à 71 % de l'image
   # (domain_score max 1.25 sur le test MVTec) ; photos web >= 1.64 -> seuil placé entre les deux.
   # bottle : MVTec <= 0.86, web >= 1.30 ; cable : MVTec <= 0.82, web >= 1.33 -> 1.0 convient.
@@ -49,3 +50,18 @@ paths:
   models_dir: models             # checkpoints finaux : models/patchcore_<categorie>.ckpt
   outputs_dir: outputs           # dossiers de travail Anomalib
   results_dir: results           # métriques, figures, CSV
+
+# Thresholds dedicated to externally trained models.
+# These values do NOT affect MVTec.
+external_thresholds:
+  image:
+    bottle: 54.3015
+    cable: 51.9602
+    leather: 33.1063
+    transistor: 51.3157
+
+  domain:
+    bottle: 1.5  
+    cable: 1.5
+    leather: 1.5
+    transistor: 1.5
