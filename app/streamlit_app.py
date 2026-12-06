@@ -430,12 +430,30 @@ with tab_inspect:
                 "#### 🤖 Diagnostic de l'Ingénieur Qualité (IA Multimodale)"
             )
 
-            report_text = st.write_stream(
-                stream_vlm(
-                    payload,
-                    overlay_with_contours
-                )
+            # Diagnostic IA généré UNE SEULE FOIS par inspection, puis stocké.
+            # Évite de RE-STREAMER le LLM à chaque rerun Streamlit (ex. clic PDF).
+            inspect_key = (
+                f"{uploaded_file.name}|{category}|{sensitivity}|"
+                f"{payload.get('anomaly_score')}|{payload.get('decision_label')}|"
+                f"{payload.get('severity')}"
             )
+
+            if st.session_state.get("inspect_key") != inspect_key:
+                st.session_state["report_text"] = st.write_stream(
+                    stream_vlm(
+                        payload,
+                        overlay_with_contours
+                    )
+                )
+                st.session_state["inspect_key"] = inspect_key
+                # invalide l'ancien PDF quand le diagnostic change
+                st.session_state.pop("pdf_bytes", None)
+                st.session_state.pop("pdf_name", None)
+            else:
+                # Réutilise le diagnostic déjà généré : PAS de nouvel appel VLM/LLM.
+                st.markdown(st.session_state.get("report_text", ""))
+
+            report_text = st.session_state.get("report_text", "")
 
 
         # ====================================================
@@ -464,7 +482,7 @@ with tab_inspect:
 
                     st.download_button(
                         "⬇️ Télécharger le Rapport PDF",
-                        data=f,
+                        data=f.read(),
                         file_name=pdf_name,
                         mime="application/pdf"
                     )

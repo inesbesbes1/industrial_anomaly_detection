@@ -306,7 +306,24 @@ def generate_inspection_pdf(
 
     pdf.multi_cell(0, 5, clean_pdf_text(traceability_text))
 
-    pdf.ln(4)
+    # Légende CLAIRE du QR code (pour un lecteur non technique, ex. jury/qualité)
+    pdf.ln(3)
+    pdf.set_x(pdf.l_margin)          # revenir à la marge gauche (QR + traçabilité à côté)
+    pdf.set_font("Helvetica", "B", 8)
+    pdf.set_text_color(*BLUE_DARK)
+    pdf.multi_cell(180, 5, clean_pdf_text("A QUOI SERT CE QR CODE ?"))
+    pdf.set_font("Helvetica", "", 7)
+    pdf.set_text_color(60, 60, 60)
+    qr_legend = (
+        "Scannez pour lire une ligne de tracabilite simple (champs separes par '|') :\n"
+        "SENTINEX | ID Inspection unique (QC-xxxx) | Categorie (CABLE/BOTTLE/LEATHER/TRANSISTOR) | "
+        "Decision : PASS=conforme, REVIEW=a verifier, REJECT=rebut | Score anomalie 0-1 (seuil 0.500).\n"
+        "Sert a RETROUVER/verifier la fiche ; pas une validation humaine ; normes internes a verifier."
+    )
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(180, 4, clean_pdf_text(qr_legend))
+
+    pdf.ln(2)
     pdf.set_fill_color(*BLUE_LIGHT)
     pdf.set_text_color(*BLUE_DARK)
     pdf.set_font("Helvetica", "B", 8)
