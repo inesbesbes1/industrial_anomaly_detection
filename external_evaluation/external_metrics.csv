@@ -1,0 +1,9 @@
+Category,Metric,Value
+bottle,image_AUROC,0.5
+bottle,image_F1Score,0.6000000238418579
+cable,image_AUROC,1.0
+cable,image_F1Score,0.8571428656578064
+transistor,image_AUROC,1.0
+transistor,image_F1Score,0.8571428656578064
+leather,image_AUROC,1.0
+leather,image_F1Score,0.8571428656578064
