@@ -3,6 +3,7 @@
 import ollama
 from llm.prompts import SYSTEM_PROMPT, get_user_prompt
 from llm.rag import retrieve_norm_context
+from llm.guardrails import sanitize_category_text
 
 
 def stream_llm(payload: dict, model_name: str = "llama3.2:3b"):
@@ -69,12 +70,21 @@ _KNOWN_DEFECTS = {
     "broken_large", "broken_small", "contamination", "cut", "fold", "glue", "poke", "color",
     "bent_lead", "cut_lead", "damaged_case", "misplaced",
 }
+_CATEGORY_DEFECTS = {
+    "bottle": {"broken_large", "broken_small", "contamination"},
+    "cable": {
+        "cut_inner_insulation", "cut_outer_insulation", "missing_wire",
+        "missing_cable", "bent_wire", "cable_swap", "poke_insulation", "combined",
+    },
+    "leather": {"cut", "fold", "poke", "glue", "color"},
+    "transistor": {"bent_lead", "cut_lead", "damaged_case", "misplaced"},
+}
 _VALID_LOCALISATIONS = {"centre", "haut", "bas", "gauche", "droite",
                         "haut-gauche", "haut-droite", "bas-gauche", "bas-droite"}
 
 
-def _sanitize_vlm(parsed: dict) -> dict:
-    """Nettoie la sortie VLM : pas de schéma recopié, type connu ou 'incertain', pas de chiffres."""
+def _sanitize_vlm(parsed: dict, category: str | None = None) -> dict:
+    """Nettoie la sortie VLM et refuse les défauts incompatibles avec la catégorie."""
     import re
     out = dict(parsed or {})
     # defaut_visible booléen
@@ -84,14 +94,28 @@ def _sanitize_vlm(parsed: dict) -> dict:
     # type_defaut : rejeter schéma recopié (|, ..., ..., "ou"), inconnu -> incertain/aucun
     t = str(out.get("type_defaut", "") or "").strip().lower()
     if (not t) or ("|" in t) or ("..." in t) or (" ou " in t) or (t in ("autre", "aucun", "incertain", "?")):
-        # 'aucun'/'autre' sont valides ; sinon incertain
-        out["type_defaut"] = t if t in ("aucun", "autre", "incertain") else "incertain"
-    elif t not in _KNOWN_DEFECTS:
-        out["type_defaut"] = "autre"     # type non reconnu -> pas de nom inventé
+        out["type_defaut"] = t if t == "aucun" else "incertain"
+    elif (
+        t not in _KNOWN_DEFECTS
+        or category not in _CATEGORY_DEFECTS
+        or t not in _CATEGORY_DEFECTS[category]
+        or out["defaut_visible"] is not True
+    ):
+        out["type_defaut"] = "incertain"
     else:
         out["type_defaut"] = t
     if out["defaut_visible"] is False:
         out["type_defaut"] = "aucun"
+
+    # Une description libre peut réintroduire un mauvais défaut même si le champ
+    # structuré est valide. Pour éviter cette fuite, on la remplace par un texte
+    # neutre construit à partir du type validé.
+    if out["type_defaut"] in {"incertain", "autre"}:
+        out["description"] = "Type de défaut non confirmé par l'observation visuelle."
+    elif out["type_defaut"] == "aucun":
+        out["description"] = "Aucun défaut visuel précis confirmé."
+    elif out["type_defaut"] in _CATEGORY_DEFECTS.get(category, set()):
+        out["description"] = f"Défaut visuel proposé par le VLM : {out['type_defaut']}. À confirmer par un opérateur."
 
     # pas de chiffres/coordonnées dans la description
     desc = str(out.get("description", "") or "").strip()
@@ -128,13 +152,6 @@ def stream_vlm(payload: dict, img_rgb, model_name: str = "llava", llm_model: str
                "Aucun diagnostic VLM fiable.")
         return
 
-    norm_context = retrieve_norm_context(
-        category=payload.get("category", ""),
-        status=payload.get("status", "normal"),
-        regions=payload.get("regions", []),
-        top_k=2
-    )
-
     pil_img = Image.fromarray(img_rgb)
     buf = io.BytesIO()
     pil_img.save(buf, format="PNG")          # sans perte, meilleur que JPEG
@@ -152,16 +169,20 @@ def stream_vlm(payload: dict, img_rgb, model_name: str = "llava", llm_model: str
     else:
         region_info = "aucune région précise fournie"
 
+    allowed_defects = sorted(_CATEGORY_DEFECTS.get(cat, set()))
+    allowed_labels = ", ".join(allowed_defects) if allowed_defects else "incertain"
     vlm_prompt = (
         f"Tu es inspecteur qualité industriel. Image : une pièce '{cat}' sur une ligne de production.\n"
         f"Un détecteur d'anomalie a signalé une zone : {region_info}.\n"
         "Réponds en FRANÇAIS, factuellement, en regardant UNIQUEMENT ce qui est VISIBLE.\n"
-        "N'invente RIEN. Si tu n'es pas sûr, mets \"incertain\". N'invente pas de défaut.\n"
+        f"Pour cette catégorie, les seuls types autorisés sont : {allowed_labels}.\n"
+        "N'utilise JAMAIS un type appartenant à une autre catégorie (ex. cut_inner_insulation est réservé aux câbles, pas au cuir).\n"
+        "Si le défaut visible ne correspond pas clairement à un type autorisé, utilise \"incertain\". N'invente RIEN.\n"
         "Ne renvoie AUCUN chiffre, coordonnée ou liste numérique.\n"
         "Réponds UNIQUEMENT avec un objet JSON (sans texte autour) de la forme :\n"
         "{\n"
         "  \"defaut_visible\": true,\n"
-        "  \"type_defaut\": \"UNE SEULE valeur : cut_inner_insulation, missing_wire, cut_outer_insulation, bent_wire, autre, aucun ou incertain. Ne PAS recopier ce schéma.\",\n"
+        f"  \"type_defaut\": \"UNE valeur parmi : {allowed_labels}, aucun, incertain.\",\n"
         "  \"description\": \"une phrase factuelle courte\",\n"
         "  \"localisation\": \"centre|haut|bas|gauche|droite|...\",\n"
         "  \"confiance\": \"haute|moyenne|basse\",\n"
@@ -169,8 +190,14 @@ def stream_vlm(payload: dict, img_rgb, model_name: str = "llava", llm_model: str
         "}"
     )
 
-    visual_desc = ""
-    vlm_extra = {}
+    visual_desc = "Type de défaut non confirmé par l'observation visuelle."
+    vlm_extra = {
+        "defaut_visible": None,
+        "type_defaut": "incertain",
+        "description": visual_desc,
+        "localisation": "?",
+        "confiance": "basse",
+    }
     vlm_images = [img_bytes]
     try:
         try:
@@ -189,16 +216,33 @@ def stream_vlm(payload: dict, img_rgb, model_name: str = "llava", llm_model: str
         raw = vlm_res["message"]["content"].strip()
         parsed = _parse_vlm_json(raw)
         if parsed:
-            vlm_extra = _sanitize_vlm(parsed)
-            visual_desc = vlm_extra.get("description", "").strip() or raw
+            vlm_extra = _sanitize_vlm(parsed, category=cat)
+            visual_desc = vlm_extra.get("description", "").strip() or visual_desc
         else:
-            visual_desc = raw
-            # nettoyage anti-coordonnées si pas de JSON
-            visual_desc = re.sub(r"[\[\(][\d\s\.,]+[\]\)]", "", visual_desc).strip()
+            # Une réponse libre ne peut pas prouver que le type correspond à la
+            # catégorie : ne pas la transmettre comme un constat structuré.
+            visual_desc = "Type de défaut non confirmé par l'observation visuelle (réponse VLM non structurée)."
         if not visual_desc or len(visual_desc) < 5:
             visual_desc = f"Anomalie visuelle possiblement présente sur la pièce {cat} (incertain)."
     except Exception:
-        visual_desc = "Anomalie visuelle détectée par la caméra industrielle (description VLM indisponible)."
+        visual_desc = "Type de défaut non confirmé par l'observation visuelle (VLM indisponible)."
+        vlm_extra["description"] = visual_desc
+
+    # L'indexation RAG est faite après l'observation VLM et uniquement avec le
+    # type validé pour la catégorie. Aucun défaut précis => aucun critère de défaut.
+    norm_context = ""
+    validated_defect = vlm_extra.get("type_defaut")
+    if validated_defect not in {None, "incertain", "autre", "aucun"}:
+        norm_context = retrieve_norm_context(
+            category=cat,
+            status=payload.get("status", "normal"),
+            regions=regions,
+            top_k=4,
+            defect_type=validated_defect,
+        )
+
+    # La sortie structurée filtrée devient la source commune du rapport et du chat.
+    payload["visual_observation"] = vlm_extra
 
     extra = ""
     if vlm_extra:
@@ -214,13 +258,15 @@ def stream_vlm(payload: dict, img_rgb, model_name: str = "llava", llm_model: str
         f"- Nombre de zones suspectes : {len(regions)}{extra}\n\n"
         "N'invente pas de défaut ni de norme ; si l'observation VLM est incertaine, dis-le. "
         "Le verdict (REJECT/REVIEW/PASS) vient du modèle + règles, pas du VLM.\n"
+        f"CATÉGORIE STRICTE : {cat}. Le seul type éventuellement utilisable est celui de l'observation VLM structurée et validée ci-dessus. "
+        "N'infère jamais un type à partir du score, des régions ou d'un extrait normatif. Ne transforme pas une hypothèse visuelle en certitude.\n"
         "Concernant les NORMES : n'invente AUCUN numéro/édition/section. "
         "N'utilise QUE le CONTEXTE NORMATIF fourni ci-dessous. "
         "Si une info normative n'y figure pas : écris 'norme non précisée / à vérifier'. "
         "Cite [titre] uniquement des sections fournies. Source interne, pas une source juridique.\n"
-        "Concernant le TYPE DE DÉFAUT : ne nomme un défaut (ex. missing_wire, cut_inner_insulation, pièce secondaire...) "
-        "QUE s'il est réellement observé/visible. Si le VLM n'est pas sûr ou ne l'a pas confirmé : "
-        "écris 'type de défaut non confirmé'. N'applique une règle normative liée à un défaut QUE si ce défaut est observé.\n"
+        "Concernant le TYPE DE DÉFAUT : ne cite que le type VLM validé pour cette catégorie. "
+        "Si le type vaut incertain ou si l'observation n'est pas structurée, écris 'type de défaut non confirmé'. "
+        "Les normes ne constituent jamais une preuve qu'un défaut est présent.\n"
         "Ne change JAMAIS le verdict/décision (decision_label, severity) : il vient du modèle + règles. "
         "N'utilise QUE les normes de la CATÉGORIE de la pièce.\n"
     )
@@ -246,7 +292,14 @@ def stream_vlm(payload: dict, img_rgb, model_name: str = "llava", llm_model: str
             options={"temperature": 0.2},
             stream=True
         )
+        report_parts = []
         for chunk in response:
-            yield chunk["message"]["content"]
+            report_parts.append(chunk["message"].get("content", ""))
+        report = sanitize_category_text(
+            "".join(report_parts),
+            category=str(cat).lower(),
+            allowed_defect=validated_defect,
+        )
+        yield report
     except Exception as e:
         yield f"⚠️ Erreur de communication ({e})."

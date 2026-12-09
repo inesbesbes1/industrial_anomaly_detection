@@ -18,6 +18,7 @@ import pandas as pd
 from detection.predict import predict
 from processing.postprocessing import build_llm_payload, get_binary_mask
 from llm.model import stream_vlm
+from llm.chatbot import stream_inspection_chat
 from reporting.pdf_generator import generate_inspection_pdf
 from detection.visualize import overlay_heatmap, draw_contours, colorize
 
@@ -446,14 +447,83 @@ with tab_inspect:
                     )
                 )
                 st.session_state["inspect_key"] = inspect_key
+                st.session_state["visual_observation"] = payload.get(
+                    "visual_observation",
+                    {
+                        "type_defaut": "incertain",
+                        "description": "Type de défaut non confirmé.",
+                        "confiance": "basse",
+                    },
+                )
+                payload["visual_observation"] = st.session_state["visual_observation"]
                 # invalide l'ancien PDF quand le diagnostic change
                 st.session_state.pop("pdf_bytes", None)
                 st.session_state.pop("pdf_name", None)
             else:
                 # Réutilise le diagnostic déjà généré : PAS de nouvel appel VLM/LLM.
                 st.markdown(st.session_state.get("report_text", ""))
+                payload["visual_observation"] = st.session_state.get(
+                    "visual_observation",
+                    {
+                        "type_defaut": "incertain",
+                        "description": "Type de défaut non confirmé.",
+                        "confiance": "basse",
+                    },
+                )
 
             report_text = st.session_state.get("report_text", "")
+
+            # Chat isolé par inspection : le contexte ne fuit pas vers une autre pièce.
+            chat_key = f"{inspect_key}|{model_source}"
+            if st.session_state.get("chat_inspection_key") != chat_key:
+                st.session_state["chat_messages"] = []
+                st.session_state["chat_inspection_key"] = chat_key
+
+            st.markdown("#### 💬 Assistant de contrôle qualité")
+            st.caption(
+                "Réponses basées sur cette inspection et la base documentaire interne. "
+                "Le chatbot n'altère pas le verdict."
+            )
+
+            for message in st.session_state["chat_messages"]:
+                with st.chat_message(message["role"]):
+                    st.markdown(message["content"])
+
+            suggestions = st.columns(3)
+            suggested_question = None
+            if suggestions[0].button("Pourquoi ce verdict ?", key="chat_why"):
+                suggested_question = "Pourquoi ce verdict a-t-il été attribué ?"
+            if suggestions[1].button("Où est la zone ?", key="chat_where"):
+                suggested_question = "Où se trouve la région suspecte ?"
+            if suggestions[2].button("Que faire ensuite ?", key="chat_actions"):
+                suggested_question = "Que dois-je vérifier ou faire ensuite ?"
+
+            typed_question = st.chat_input(
+                "Posez une question sur cette inspection…",
+                key="inspection_chat_input",
+            )
+            question = suggested_question or typed_question
+
+            if question:
+                st.session_state["chat_messages"].append(
+                    {"role": "user", "content": question}
+                )
+                with st.chat_message("user"):
+                    st.markdown(question)
+
+                with st.chat_message("assistant"):
+                    answer = st.write_stream(
+                        stream_inspection_chat(
+                            question=question,
+                            payload=payload,
+                            report_text=report_text,
+                            history=st.session_state["chat_messages"][:-1],
+                        )
+                    )
+
+                st.session_state["chat_messages"].append(
+                    {"role": "assistant", "content": answer}
+                )
 
 
         # ====================================================

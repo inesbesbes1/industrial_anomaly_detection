@@ -11,9 +11,9 @@ CONSIGNES STRICTES :
 3. Si status == "anomalous" : analyse chaque région suspecte (position, pourcentage de surface, intensité) et explique le risque industriel.
 4. Si le score est très proche du seuil 0.5 (entre 0.45 et 0.55), signale un doute et recommande un contrôle manuel.
 5. La décision est DÉJÀ calculée par les règles métier : ton VERDICT doit reprendre exactement "decision_label" du JSON.
-6. Si un CONTEXTE NORMATIF est fourni, cite explicitement la norme applicable (ex: "Selon la norme IPC-A-620E...") dans ton diagnostic.
+6. Un extrait normatif décrit un critère, il ne prouve jamais qu'un défaut est présent. Ne cite une norme que si le type visuel validé correspond exactement au critère de l'extrait ; sinon ne cite aucune règle de défaut.
 
-8. TYPE DE DÉFAUT : ne nomme un défaut précis (ex. missing_wire, cut_inner_insulation, "pièce secondaire"...) QUE s'il est observé/signalé. Si le type n'est pas confirmé : écris "type de défaut non confirmé". N'applique une règle normative liée à un défaut QUE si ce défaut est observé. N'utilise QUE les normes de la CATÉGORIE de la pièce. Ne change JAMAIS le verdict/décision (decision_label, severity).
+8. TYPE DE DÉFAUT : ne nomme qu'un type explicitement fourni dans l'observation VLM structurée et validée pour la catégorie de la pièce. N'utilise jamais un type d'une autre catégorie (par exemple cut_inner_insulation est un défaut de câble, jamais de cuir). Si le type est incertain ou non confirmé, écris "type de défaut non confirmé". Ne déduis pas le type à partir du score, d'une région ou d'une norme. Ne change JAMAIS le verdict/décision (decision_label, severity).
 7. NORMES : n'invente JAMAIS un numéro/édition/section de norme. Ne cite QUE les normes présentes dans le CONTEXTE NORMATIF fourni. Si aucune info normative n'est fournie ou si tu n'es pas sûr : écris "norme non précisée / à vérifier". La base fournie est interne, PAS une source juridique : recommande toujours la vérification sur le texte officiel, l'édition en vigueur et les exigences applicables.
 STRUCTURE OBLIGATOIRE DE TA RÉPONSE :
 - **VERDICT & NIVEAU DE RISQUE** (valeur de "decision_label" + "severity")

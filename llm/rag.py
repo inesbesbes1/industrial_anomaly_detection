@@ -85,7 +85,9 @@ def retrieve_norm_context(
     category: str,
     status: str,
     regions: list[dict],
-    top_k: int = 2
+    top_k: int = 2,
+    include_general: bool = False,
+    defect_type: str | None = None,
 ) -> str:
     """Récupère les paragraphes normatifs les plus pertinents pour l'anomalie.
 
@@ -98,7 +100,7 @@ def retrieve_norm_context(
     Returns:
         Texte de contexte normatif à injecter dans le prompt du LLM.
     """
-    if status == "normal" or not regions:
+    if (status == "normal" or not regions) and not include_general and not defect_type:
         return ""
 
     sections = _load_sections()
@@ -120,7 +122,9 @@ def retrieve_norm_context(
     # On cherche d'abord dans la catégorie demandée ; fallback sur tout si inconnue.
     cat = (category or "").lower()
     cat_sections = [s for s in sections if s["category"] == cat]
-    pool = cat_sections if cat_sections else sections
+    if not cat_sections:
+        return ""
+    pool = cat_sections
 
     # Score et tri des sections (dans la catégorie)
     scored = sorted(
@@ -133,6 +137,50 @@ def retrieve_norm_context(
 
     if not top_sections:
         return ""
+
+    if defect_type:
+        # N'exposer que les critères explicitement associés au type visuel
+        # validé ; le score ou la catégorie seuls ne suffisent pas à sélectionner
+        # une règle de défaut.
+        exact_terms = {
+            "broken_large": ["broken_large"],
+            "broken_small": ["broken_small"],
+            "contamination": ["défaut contamination", "défaut de contamination"],
+            "cut_inner_insulation": ["cut_inner_insulation"],
+            "cut_outer_insulation": ["cut_outer_insulation"],
+            "missing_wire": ["missing_wire"],
+            "missing_cable": ["missing_cable"],
+            "bent_wire": ["bent_wire"],
+            "cable_swap": ["cable_swap"],
+            "poke_insulation": ["poke_insulation"],
+            "cut": ["défaut cut"],
+            "fold": ["défaut fold"],
+            "poke": ["défaut poke"],
+            "glue": ["défaut glue"],
+            "color": ["défaut color"],
+            "bent_lead": ["bent_lead"],
+            "cut_lead": ["cut_lead"],
+            "damaged_case": ["damaged_case"],
+            "misplaced": ["défaut misplaced", "misplaced"],
+        }.get(defect_type, [])
+        if not exact_terms:
+            return ""
+        matching_sections = []
+        for section in top_sections:
+            matching_lines = [
+                line for line in section["content"].splitlines()
+                if any(term in line.lower() for term in exact_terms)
+            ]
+            if matching_lines:
+                matching_sections.append((section, matching_lines))
+        if not matching_sections:
+            return ""
+
+        lines = ["=== CONTEXTE NORMATIF CANDIDAT (Base interne, à vérifier) ==="]
+        for section, matching_lines in matching_sections:
+            lines.append(f"\n[{section['title']}]")
+            lines.extend(matching_lines)
+        return "\n".join(lines)
 
     lines = ["=== CONTEXTE NORMATIF (Base de Connaissances Industrielle) ==="]
     for s in top_sections:
